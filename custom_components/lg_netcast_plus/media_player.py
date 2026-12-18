@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
+import time
+
 from homeassistant.components.media_player import (
     MediaPlayerDeviceClass,
     MediaPlayerEntity,
@@ -9,7 +12,7 @@ from homeassistant.components.media_player import (
     MediaPlayerState,
     MediaType,
 )
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -31,6 +34,10 @@ from .const import DOMAIN
 from .coordinator import LgNetcastCoordinator
 
 APP_SUFFIX = " (App)"
+# The TV reports the old input for a couple of seconds after switching, so show
+# the chosen input optimistically and confirm it with a delayed poll.
+OPTIMISTIC_SECONDS = 8.0
+POST_COMMAND_REFRESH_DELAY = 3.0
 
 
 async def async_setup_entry(
@@ -71,6 +78,19 @@ class LgNetcastMediaPlayer(CoordinatorEntity[LgNetcastCoordinator], MediaPlayerE
             manufacturer="LG",
             name="LG NetCast TV",
         )
+        # Optimistically chosen input, shown until the TV confirms it.
+        self._optimistic_source: str | None = None
+        self._optimistic_until = 0.0
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        # Drop the optimistic input once the TV reports it, or it expires.
+        if self._optimistic_source is not None and (
+            self._current_display() == self._optimistic_source
+            or time.monotonic() >= self._optimistic_until
+        ):
+            self._optimistic_source = None
+        super()._handle_coordinator_update()
 
     # ------------------------------------------------------------------ #
     # Source map: display name -> ("input", (type, idx)) | ("app", (auid, name))
@@ -116,6 +136,8 @@ class LgNetcastMediaPlayer(CoordinatorEntity[LgNetcastCoordinator], MediaPlayerE
 
     @property
     def source(self) -> str | None:
+        if self._optimistic_source is not None:
+            return self._optimistic_source
         return self._current_display()
 
     @property
@@ -184,9 +206,15 @@ class LgNetcastMediaPlayer(CoordinatorEntity[LgNetcastCoordinator], MediaPlayerE
             return
         kind, payload = target
         if kind == "input":
+            # Show the chosen input at once; the TV lags a few seconds.
+            self._optimistic_source = source
+            self._optimistic_until = time.monotonic() + OPTIMISTIC_SECONDS
+            self.async_write_ha_state()
             await self.coordinator.client.select_input(*payload)
         else:
             await self.coordinator.client.launch_app(*payload)
+        # Refresh once the switch has had time to take effect on the TV.
+        await asyncio.sleep(POST_COMMAND_REFRESH_DELAY)
         await self.coordinator.async_request_refresh()
 
     async def async_turn_off(self) -> None:
