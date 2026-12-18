@@ -253,6 +253,8 @@ class LgNetcastClient:
         return {
             "level": _to_int(_find(xml, "level")),
             "muted": _find(xml, "mute") == "true",
+            # The TV reports its own scale; fall back to 100 if it is missing.
+            "max": _to_int(_find(xml, "maxLevel"), 100) or 100,
         }
 
     async def get_current_input(self) -> dict:
@@ -300,10 +302,23 @@ class LgNetcastClient:
             )
         return out
 
+    async def get_app_count(self, app_type: int = 1) -> int:
+        """Number of apps of a category (type 1 = the installed user list)."""
+        xml = await self._query(
+            f"/roap/api/data?target=appnum_get&type={int(app_type)}"
+        )
+        return _to_int(_find(xml, "number"))
+
     async def get_apps(self) -> list[dict]:
         """Installed apps (Netflix, YouTube, …) with their launch id."""
+        # Size the query from appnum_get instead of guessing a large number;
+        # fall back to a generous constant if the count query fails.
+        try:
+            number = await self.get_app_count(1) or 1024
+        except LgNetcastError:
+            number = 1024
         xml = await self._query(
-            "/udap/api/data?target=applist_get&type=1&index=1&number=1024"
+            f"/udap/api/data?target=applist_get&type=1&index=1&number={number}"
         )
         out: list[dict] = []
         for block in _blocks(xml):
@@ -346,6 +361,10 @@ class LgNetcastClient:
             f"<type>AppExecute</type><auid>{escape(auid)}</auid>"
             f"<appname>{escape(appname)}</appname><contentid></contentid>"
         )
+
+    async def terminate_app(self, auid: str) -> None:
+        """Close a running NetCast app by its auid (AppExecute's counterpart)."""
+        await self._command(f"<type>AppTerminate</type><auid>{escape(auid)}</auid>")
 
     async def send_key(self, code: int) -> None:
         await self._command(f"<type>HandleKeyInput</type><value>{int(code)}</value>")

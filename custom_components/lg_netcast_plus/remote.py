@@ -26,6 +26,20 @@ from .coordinator import LgNetcastCoordinator
 _LOGGER = logging.getLogger(__name__)
 
 
+def _terminate_auid(cmd: str) -> str | None:
+    """Parse a "terminate_app:<auid>" command.
+
+    Returns the auid (possibly an empty string if none was given) for a
+    terminate command, or None if this is an ordinary key command.
+    """
+    text = cmd.strip()
+    low = text.lower()
+    for prefix in ("terminate_app", "app_terminate"):
+        if low == prefix or low.startswith((prefix + ":", prefix + " ")):
+            return text[len(prefix) :].lstrip(": ").strip()
+    return None
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: LgNetcastConfigEntry,
@@ -82,6 +96,21 @@ class LgNetcastRemote(CoordinatorEntity[LgNetcastCoordinator], RemoteEntity):
         commands = list(command)
         for _ in range(num_repeats):
             for index, cmd in enumerate(commands):
+                auid = _terminate_auid(cmd)
+                if auid is not None:
+                    # Special command: close a running app, e.g.
+                    # "terminate_app:0" (AppTerminate rather than a key).
+                    if not auid:
+                        _LOGGER.warning("terminate_app needs an auid: %s", cmd)
+                        continue
+                    try:
+                        await self.coordinator.client.terminate_app(auid)
+                    except LgNetcastError as err:
+                        _LOGGER.warning("Could not terminate app %s: %s", auid, err)
+                        return
+                    if delay and index < len(commands) - 1:
+                        await asyncio.sleep(delay)
+                    continue
                 code = resolve_key(cmd)
                 if code is None:
                     _LOGGER.warning("Unknown remote command: %s", cmd)

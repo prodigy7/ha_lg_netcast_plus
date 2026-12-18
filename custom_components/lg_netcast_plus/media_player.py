@@ -146,7 +146,7 @@ class LgNetcastMediaPlayer(CoordinatorEntity[LgNetcastCoordinator], MediaPlayerE
         volume = data.get("volume")
         if not volume:
             return None
-        return volume["level"] / 100
+        return volume["level"] / volume.get("max", 100)
 
     @property
     def is_volume_muted(self) -> bool | None:

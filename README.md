@@ -48,7 +48,9 @@ then apps.
   ```
 
   The full list of key names is in [`api.py`](custom_components/lg_netcast_plus/api.py)
-  (`KEYS`); a raw numeric code also works.
+  (`KEYS`); a raw numeric code also works. Besides keys, the command
+  `terminate_app:<auid>` closes a running NetCast app (the counterpart of the
+  app launch above), and `video_3d` toggles the TV's 3D mode.
 - State by polling every 10 s (the TV has no usable event push). When the TV is
   off it reports `off`; the input and app lists are cached across power cycles.
 

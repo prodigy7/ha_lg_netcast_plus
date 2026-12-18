@@ -2,12 +2,20 @@
 
 Reference for the local network interface this integration speaks, as determined
 against a real **LG 47LA6608-ZA** (NetCast 4.0, firmware V04.28.17) by read-only
-probing and by reading the device's own firmware binary
+probing, by a careful live sweep of the command/target namespace (2026-12-18),
+and by reading the device's own firmware binary
 (`lgap.pak.unlz4.uncramfs/RELEASE`, the HDCP service). This is an
 interoperability description for a Home Assistant integration; nothing on the
 device is modified, and no firmware or keys are redistributed.
 
 All traffic is plain HTTP on **port 8080**.
+
+The TV distinguishes **unknown** names from **known-but-unavailable** ones, which
+makes the namespace enumerable without changing state: an unknown `data?target=`
+or command `<type>` returns `ROAPError 404`/`400`, whereas a *known* name that is
+merely not deliverable right now returns `406 Not Acceptable` (e.g. `3dmode`
+while 3D is off) or `400 Bad Request` for a missing/invalid parameter
+(e.g. `applist_get`, `appnum_get`, `fav_list` with no params).
 
 ## Endpoints
 
@@ -36,19 +44,58 @@ All traffic is plain HTTP on **port 8080**.
   pylgnetcast `LG_COMMAND` and the firmware) is `KEYS` in
   [`api.py`](custom_components/lg_netcast_plus/api.py); the `remote` entity
   exposes all of them.
+- **`AppTerminate`** — `<auid>` — closes a running NetCast app. Accepted
+  (`200`); only meaningful while a Smart-TV app is in the foreground.
+- **`HandleTouchMove`** (`<x>` + `<y>`) and **`HandleTouchWheel`**
+  (`<value>up|down</value>`) — magic-remote **pointer** emulation. Accepted
+  (`200`) but they switch the TV into its `TouchPad` UI context, which **only
+  applies to the TV's own on-screen UI**. On an HDMI/app input the first pointer
+  event instead pops a *"TV input only — switch to a TV input?"* dialog over the
+  picture (dismiss with `BACK`/`EXIT`). `HandleTouchClick` (optional `<x>`/`<y>`)
+  is accepted (`200`) too and belongs to the same family. Not exposed by the
+  integration: disruptive on HDMI, useless off it.
+
+**3D is reachable** even though there is no `3DMode` command (all `Set/Change/
+Handle3DMode` forms return `400`): the `VIDEO_3D` key (`HandleKeyInput` code
+`400`) **toggles** 3D on/off directly, confirmed by `is_3d` flipping
+`false → true → false` across two presses. So 3D can be driven and read back
+through the existing key + `is_3d` query; the `3dmode` data target stays
+`406 Not Acceptable` even while 3D is on.
+
+Command `<type>` values that are **not** implemented on this TV (all return
+`400`, so there is no network path for them): `SetVolume` / `HandleVolume` /
+`ChangeVolume` and `SetMute` / `HandleMute` (volume & mute are *only* reachable
+through the `HandleKeyInput` keys above — there is no absolute set),
+`HandleMouseMove`, `HandlePIP`, `ChangeTVChannel`, `ExecuteSmartShare`.
+`HandleChannelChange` is known but returns `400` here because the tuner holds no
+stored channels (see below).
 
 ## Read queries (`data?target=`)
 
 Confirmed HTTP 200 (safe to poll):
 
-- `cur_channel` — current input (`inputSourceName`, `labelName`, type, idx) plus
-  channel info on a tuner input (`chtype`, `displayMajor`, `chname`, `progName`;
-  empty on HDMI/app inputs)
+- `cur_channel` — current input (`inputSourceName`, `labelName`,
+  `inputSourceType`, `inputSourceIdx`) plus, on a tuner input, the full channel
+  block: `chtype`, `sourceIndex`, `physicalNum`, `major`/`displayMajor`,
+  `minor`/`displayMinor`, `chname`, `progName`, `audioCh` (all empty/zero on
+  HDMI/app inputs)
 - `screen_image` — the live screen as a JPEG (`image/jpeg`, ~30 KB)
-- `volume_info` — `level`, `mute`
+- `volume_info` — `level`, `mute`, and the range `minLevel` (0) / `maxLevel`
+  (100); the integration scales `level / maxLevel`
 - `inputsrc_list` — **labelled** input list (e.g. HDMI3 "Amazon FireTV")
-- `applist_get` — installed apps; needs `&type=1&index=1&number=<n>`
-- `channel_list`, `context_ui`, `is_3d`
+- `applist_get` — installed apps; needs `&type=N&index=1&number=<n>`. `type=1`
+  (26 here) is the complete user list the integration uses; `type=2` (5, the
+  featured/premium subset: Netflix, YouTube, Rakuten TV, LOVEFiLM, Berliner
+  Philharmoniker) and `type=3` (21) are overlapping sub-categories — no extra
+  apps beyond `type=1`.
+- `appnum_get` — app count by category; `&type=1` → `<number>26</number>`. Lets
+  a client size an `applist_get` query instead of guessing a large `number`.
+- `context_ui` — the current on-screen UI mode (`VolCh` at rest, `TouchPad` when
+  the pointer is active, `Menu`, …) — a read-back of what overlay the TV shows.
+- `channel_list`, `is_3d` (`<is3D>false</is3D>`; `is_3D` is an accepted alias)
+- `fav_list` — favourite **channels**; a known target (not 404) but returns
+  `400` here with every parameter combination tried, because the tuner has no
+  stored channels to favourite.
 
 ## State changes / events
 

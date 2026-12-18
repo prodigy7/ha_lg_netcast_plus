@@ -98,10 +98,40 @@ async def test_get_volume_parses_mute(monkeypatch) -> None:
     client._session_id = "1"
 
     async def fake_get(path):
-        return 200, "<r><level>12</level><mute>true</mute></r>"
+        return (
+            200,
+            "<r><level>12</level><mute>true</mute>"
+            "<minLevel>0</minLevel><maxLevel>100</maxLevel></r>",
+        )
 
     monkeypatch.setattr(client, "_get", fake_get)
-    assert await client.get_volume() == {"level": 12, "muted": True}
+    assert await client.get_volume() == {"level": 12, "muted": True, "max": 100}
+
+
+@pytest.mark.asyncio
+async def test_get_volume_defaults_max_when_missing(monkeypatch) -> None:
+    client = _client()
+    client._session_id = "1"
+
+    async def fake_get(path):
+        # No maxLevel in the response -> scale must fall back to 100.
+        return 200, "<r><level>5</level><mute>false</mute></r>"
+
+    monkeypatch.setattr(client, "_get", fake_get)
+    assert await client.get_volume() == {"level": 5, "muted": False, "max": 100}
+
+
+@pytest.mark.asyncio
+async def test_get_app_count_parses_number(monkeypatch) -> None:
+    client = _client()
+    client._session_id = "1"
+
+    async def fake_get(path):
+        assert "appnum_get" in path
+        return 200, "<r><data><type>1</type><number>26</number></data></r>"
+
+    monkeypatch.setattr(client, "_get", fake_get)
+    assert await client.get_app_count(1) == 26
 
 
 @pytest.mark.asyncio
@@ -160,6 +190,22 @@ async def test_launch_app_escapes_and_builds_command(monkeypatch) -> None:
     assert "<type>AppExecute</type>" in sent["body"]
     assert "<auid>auid1</auid>" in sent["body"]
     assert "<appname>News &amp; Co</appname>" in sent["body"]
+
+
+@pytest.mark.asyncio
+async def test_terminate_app_builds_command(monkeypatch) -> None:
+    client = _client()
+    client._session_id = "7"
+    sent: dict[str, str] = {}
+
+    async def fake_post(path, body):
+        sent["body"] = body
+        return 200, ""
+
+    monkeypatch.setattr(client, "_post", fake_post)
+    await client.terminate_app("au&id")
+    assert "<type>AppTerminate</type>" in sent["body"]
+    assert "<auid>au&amp;id</auid>" in sent["body"]
 
 
 # --------------------------------------------------------- key resolution --
