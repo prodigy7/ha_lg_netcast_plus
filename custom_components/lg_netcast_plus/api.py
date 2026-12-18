@@ -184,10 +184,13 @@ class LgNetcastClient:
             raise LgNetcastError(f"POST {path} failed: {err}") from err
 
     async def _get(self, path: str) -> tuple[int, str]:
+        status, raw = await self._get_raw(path)
+        return status, raw.decode("utf-8", "replace")
+
+    async def _get_raw(self, path: str) -> tuple[int, bytes]:
         try:
             async with self._web.get(self._base + path, timeout=TIMEOUT) as resp:
-                raw = await resp.read()
-                return resp.status, raw.decode("utf-8", "replace")
+                return resp.status, await resp.read()
         except (aiohttp.ClientError, TimeoutError) as err:
             raise LgNetcastError(f"GET {path} failed: {err}") from err
 
@@ -259,7 +262,25 @@ class LgNetcastClient:
             "label": _find(xml, "labelName"),
             "type": _to_int(_find(xml, "inputSourceType")),
             "idx": _to_int(_find(xml, "inputSourceIdx")),
+            # Channel info; only meaningful on a TV tuner input (empty on HDMI).
+            "chtype": _find(xml, "chtype"),
+            "chname": _find(xml, "chname"),
+            "progname": _find(xml, "progName"),
+            "major": _to_int(_find(xml, "displayMajor"), -1),
         }
+
+    async def get_screen_image(self) -> bytes:
+        """The live screen as a JPEG (re-authenticates once on 401)."""
+        await self._ensure_session()
+        path = "/roap/api/data?target=screen_image"
+        status, data = await self._get_raw(path)
+        if status == 401:
+            self._session_id = None
+            await self._ensure_session()
+            status, data = await self._get_raw(path)
+        if status != 200:
+            raise LgNetcastError(f"screen_image returned {status}")
+        return data
 
     async def get_inputs(self) -> list[dict]:
         """Labelled input list (HDMI1 'TV', HDMI3 'Amazon FireTV', …)."""

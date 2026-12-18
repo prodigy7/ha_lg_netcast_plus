@@ -192,3 +192,43 @@ def test_key_table_matches_named_constants() -> None:
     assert KEY_PLAY == KEYS["PLAY"] == 33
     assert KEY_CHANNEL_UP == KEYS["CHANNEL_UP"] == 27
     assert len(KEYS) == 64
+
+
+# --------------------------------------------------- channel / image data --
+@pytest.mark.asyncio
+async def test_get_current_input_parses_channel(monkeypatch) -> None:
+    client = _client()
+    client._session_id = "1"
+    xml = (
+        "<envelope><data>"
+        "<chtype>terrestrial</chtype><displayMajor>11</displayMajor>"
+        "<chname>Das Erste</chname><progName>Tagesschau</progName>"
+        "<inputSourceName>Antenne</inputSourceName>"
+        "<inputSourceType>0</inputSourceType><labelName></labelName>"
+        "<inputSourceIdx>0</inputSourceIdx>"
+        "</data></envelope>"
+    )
+
+    async def fake_get(path):
+        return 200, xml
+
+    monkeypatch.setattr(client, "_get", fake_get)
+    current = await client.get_current_input()
+    assert current["chname"] == "Das Erste"
+    assert current["progname"] == "Tagesschau"
+    assert current["major"] == 11
+    assert current["name"] == "Antenne"
+
+
+@pytest.mark.asyncio
+async def test_get_screen_image_returns_bytes(monkeypatch) -> None:
+    client = _client()
+    client._session_id = "1"
+    jpeg = b"\xff\xd8\xff\xe0JFIF-data"
+
+    async def fake_get_raw(path):
+        assert "screen_image" in path
+        return 200, jpeg
+
+    monkeypatch.setattr(client, "_get_raw", fake_get_raw)
+    assert await client.get_screen_image() == jpeg

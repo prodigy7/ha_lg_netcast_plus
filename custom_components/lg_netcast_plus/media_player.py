@@ -7,6 +7,7 @@ from homeassistant.components.media_player import (
     MediaPlayerEntity,
     MediaPlayerEntityFeature,
     MediaPlayerState,
+    MediaType,
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceInfo
@@ -24,6 +25,7 @@ from .api import (
     KEY_STOP,
     KEY_VOLUME_DOWN,
     KEY_VOLUME_UP,
+    LgNetcastError,
 )
 from .const import DOMAIN
 from .coordinator import LgNetcastCoordinator
@@ -46,6 +48,7 @@ class LgNetcastMediaPlayer(CoordinatorEntity[LgNetcastCoordinator], MediaPlayerE
     _attr_has_entity_name = True
     _attr_name = None
     _attr_device_class = MediaPlayerDeviceClass.TV
+    _attr_media_image_remotely_accessible = False
     _attr_supported_features = (
         MediaPlayerEntityFeature.SELECT_SOURCE
         | MediaPlayerEntityFeature.TURN_OFF
@@ -130,6 +133,47 @@ class LgNetcastMediaPlayer(CoordinatorEntity[LgNetcastCoordinator], MediaPlayerE
         if not volume:
             return None
         return volume["muted"]
+
+    # -- Channel / programme metadata (only on a TV tuner input) -------- #
+    def _current(self) -> dict:
+        return (self.coordinator.data or {}).get("current") or {}
+
+    @property
+    def media_content_type(self) -> MediaType | None:
+        current = self._current()
+        if current.get("chname") or current.get("major", -1) > 0:
+            return MediaType.CHANNEL
+        return None
+
+    @property
+    def media_channel(self) -> str | None:
+        current = self._current()
+        if current.get("chname"):
+            return current["chname"]
+        major = current.get("major", -1)
+        return str(major) if major > 0 else None
+
+    @property
+    def media_title(self) -> str | None:
+        current = self._current()
+        return current.get("progname") or current.get("chname") or None
+
+    # -- Live screen image (fetched on demand, not polled) ------------- #
+    @property
+    def media_image_hash(self) -> str | None:
+        """Refresh the thumbnail when the visible state changes."""
+        if not (self.coordinator.data or {}).get("available"):
+            return None
+        return f"{self.source}:{self.volume_level}"
+
+    async def async_get_media_image(self) -> tuple[bytes | None, str | None]:
+        if not (self.coordinator.data or {}).get("available"):
+            return None, None
+        try:
+            image = await self.coordinator.client.get_screen_image()
+        except LgNetcastError:
+            return None, None
+        return image, "image/jpeg"
 
     # ------------------------------------------------------------------ #
     # Commands

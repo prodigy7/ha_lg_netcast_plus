@@ -26,6 +26,8 @@ then apps.
   - **Select source** — inputs and apps in one list
   - **Volume up / down / mute**
   - **Play / pause / stop** and **next / previous** (channel up / down)
+  - **Live screen image** as the entity picture (fetched on demand)
+  - **Channel / programme info** (`media_channel`, `media_title`) on a TV tuner
   - **Turn off** (sends the power key)
 - `remote` entity that sends **any key** of the remote control
   (`up`, `down`, `left`, `right`, `ok`, `back`, `home_menu`, `exit`,

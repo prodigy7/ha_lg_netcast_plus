@@ -41,11 +41,14 @@ All traffic is plain HTTP on **port 8080**.
 
 Confirmed HTTP 200 (safe to poll):
 
-- `cur_channel` — current input (`inputSourceName`, `labelName`, type, idx)
+- `cur_channel` — current input (`inputSourceName`, `labelName`, type, idx) plus
+  channel info on a tuner input (`chtype`, `displayMajor`, `chname`, `progName`;
+  empty on HDMI/app inputs)
+- `screen_image` — the live screen as a JPEG (`image/jpeg`, ~30 KB)
 - `volume_info` — `level`, `mute`
 - `inputsrc_list` — **labelled** input list (e.g. HDMI3 "Amazon FireTV")
 - `applist_get` — installed apps; needs `&type=1&index=1&number=<n>`
-- `channel_list`, `context_ui`, `is_3d`, `screen_image` (live JPEG)
+- `channel_list`, `context_ui`, `is_3d`
 
 ## State changes / events
 

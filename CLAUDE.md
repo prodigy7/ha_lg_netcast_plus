@@ -13,7 +13,9 @@ integration it adds:
 - **App launch** (from `applist_get` + `AppExecute`)
 
 The media_player's `source` list holds inputs first, then apps; it also exposes
-volume step/mute, play/pause/stop, next/previous (channel up/down) and power-off.
+volume step/mute, play/pause/stop, next/previous (channel up/down), power-off,
+the live screen as its entity picture (`screen_image`, fetched on demand), and
+channel/programme metadata from `cur_channel` when on a TV tuner.
 The `remote` entity sends any key from `api.KEYS` via `HandleKeyInput`
 (full remote control). State is obtained by **polling** (the TV has no usable
 event-pull channel — see PROTOCOL.md). NetCast cannot be powered on over the
