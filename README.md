@@ -1,2 +1,59 @@
-# ha_lg_netcast_plus
-A Home Assistant integration for LG netcast TVs with additional features
+# LG NetCast Plus
+
+A Home Assistant custom integration for older **LG NetCast** TVs (NetCast 3.0 / 4.0,
+roughly 2012–2014 models, e.g. the `47LA6608`). It talks to the TV's local
+ROAP/UDAP network interface on port 8080 — no cloud, local polling only.
+
+It was built and tested against an **LG 47LA6608-ZA** (NetCast 4.0, firmware
+V04.28.17).
+
+## What it adds over the built-in `lg_netcast` integration
+
+The core integration gives you power/volume and a live picture. This one adds
+the two things that need the device's labelled lists:
+
+- **Labelled input selection** — the TV's own input list including the names you
+  gave each source (e.g. *HDMI3 "Amazon FireTV"*), not just generic slots.
+- **App launch** — start installed apps (Netflix, YouTube, …) straight from the
+  source dropdown, via the TV's `AppExecute` command.
+
+Both appear in a single `media_player` entity's **source** list: inputs first,
+then apps.
+
+## Features
+
+- `media_player` entity with:
+  - **Select source** — inputs and apps in one list
+  - **Volume up / down / mute**
+  - **Turn off** (sends the power key)
+- State by polling every 10 s (the TV has no usable event push). When the TV is
+  off it reports `off`; the input and app lists are cached across power cycles.
+
+## Installation (HACS, custom repository)
+
+1. HACS → three-dot menu → **Custom repositories**.
+2. Add this repository URL, category **Integration**.
+3. Install **LG NetCast Plus**, then restart Home Assistant.
+
+Or copy `custom_components/lg_netcast_plus/` into your HA `config/custom_components/`
+folder manually and restart.
+
+## Setup
+
+1. Switch the TV on.
+2. Settings → Devices & Services → **Add Integration** → *LG NetCast Plus*.
+3. Enter the TV's IP address. A 6-digit code appears on the screen.
+4. Enter that code.
+
+## Notes & limitations
+
+- The TV must be reachable to pair. Pairing is one-time; the session token is
+  stored and refreshed automatically.
+- The sound output (TV speakers / external) is tracked internally by the TV but
+  is **not** exposed over the network, so it can't be read or switched here.
+- NetCast is push-based for events but the handshake isn't implemented; state is
+  polled instead. This is the same approach the `pylgnetcast` library uses.
+
+## License
+
+MIT.

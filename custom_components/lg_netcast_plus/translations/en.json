@@ -1,0 +1,27 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "LG NetCast Plus",
+        "description": "Enter the IP address of your LG TV. It must be switched on; a pairing code will then appear on the screen.",
+        "data": {
+          "host": "IP address"
+        }
+      },
+      "pair": {
+        "title": "Pairing code",
+        "description": "Enter the 6-digit code shown on the TV.",
+        "data": {
+          "access_token": "Pairing code"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not reach the TV. Check that it is on and the IP address is correct.",
+      "invalid_auth": "The pairing code was rejected. Please try again."
+    },
+    "abort": {
+      "already_configured": "This TV is already configured."
+    }
+  }
+}

@@ -1,0 +1,147 @@
+"""Media player entity for LG NetCast Plus."""
+
+from __future__ import annotations
+
+from homeassistant.components.media_player import (
+    MediaPlayerDeviceClass,
+    MediaPlayerEntity,
+    MediaPlayerEntityFeature,
+    MediaPlayerState,
+)
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
+
+from . import LgNetcastConfigEntry
+from .api import KEY_MUTE, KEY_POWER, KEY_VOLUME_DOWN, KEY_VOLUME_UP
+from .const import DOMAIN
+from .coordinator import LgNetcastCoordinator
+
+APP_SUFFIX = " (App)"
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: LgNetcastConfigEntry,
+    async_add_entities: AddEntitiesCallback,
+) -> None:
+    """Set up the media player from a config entry."""
+    async_add_entities([LgNetcastMediaPlayer(entry.runtime_data, entry)])
+
+
+class LgNetcastMediaPlayer(CoordinatorEntity[LgNetcastCoordinator], MediaPlayerEntity):
+    """An LG NetCast TV: input selection, app launch, volume, power off."""
+
+    _attr_has_entity_name = True
+    _attr_name = None
+    _attr_device_class = MediaPlayerDeviceClass.TV
+    _attr_supported_features = (
+        MediaPlayerEntityFeature.SELECT_SOURCE
+        | MediaPlayerEntityFeature.TURN_OFF
+        | MediaPlayerEntityFeature.VOLUME_STEP
+        | MediaPlayerEntityFeature.VOLUME_MUTE
+    )
+
+    def __init__(
+        self, coordinator: LgNetcastCoordinator, entry: LgNetcastConfigEntry
+    ) -> None:
+        super().__init__(coordinator)
+        self._attr_unique_id = entry.unique_id or entry.entry_id
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, self._attr_unique_id)},
+            manufacturer="LG",
+            name="LG NetCast TV",
+        )
+
+    # ------------------------------------------------------------------ #
+    # Source map: display name -> ("input", (type, idx)) | ("app", (auid, name))
+    # ------------------------------------------------------------------ #
+    def _source_map(self) -> dict[str, tuple[str, tuple]]:
+        sources: dict[str, tuple[str, tuple]] = {}
+        for inp in self.coordinator.inputs:
+            label = inp.get("label")
+            display = f"{inp['name']} ({label})" if label else inp["name"]
+            sources[display] = ("input", (inp["type"], inp["idx"]))
+        taken = set(sources)
+        for app in self.coordinator.apps:
+            display = app["name"]
+            if display in taken:
+                display += APP_SUFFIX
+            sources[display] = ("app", (app["auid"], app["name"]))
+        return sources
+
+    def _current_display(self) -> str | None:
+        data = self.coordinator.data or {}
+        current = data.get("current") or {}
+        name = current.get("name")
+        if not name:
+            return None
+        label = current.get("label")
+        return f"{name} ({label})" if label else name
+
+    # ------------------------------------------------------------------ #
+    # State (read from the coordinator)
+    # ------------------------------------------------------------------ #
+    @property
+    def available(self) -> bool:
+        return True
+
+    @property
+    def state(self) -> MediaPlayerState:
+        data = self.coordinator.data or {}
+        return MediaPlayerState.ON if data.get("available") else MediaPlayerState.OFF
+
+    @property
+    def source_list(self) -> list[str]:
+        return list(self._source_map())
+
+    @property
+    def source(self) -> str | None:
+        return self._current_display()
+
+    @property
+    def volume_level(self) -> float | None:
+        data = self.coordinator.data or {}
+        volume = data.get("volume")
+        if not volume:
+            return None
+        return volume["level"] / 100
+
+    @property
+    def is_volume_muted(self) -> bool | None:
+        data = self.coordinator.data or {}
+        volume = data.get("volume")
+        if not volume:
+            return None
+        return volume["muted"]
+
+    # ------------------------------------------------------------------ #
+    # Commands
+    # ------------------------------------------------------------------ #
+    async def async_select_source(self, source: str) -> None:
+        target = self._source_map().get(source)
+        if target is None:
+            return
+        kind, payload = target
+        if kind == "input":
+            await self.coordinator.client.select_input(*payload)
+        else:
+            await self.coordinator.client.launch_app(*payload)
+        await self.coordinator.async_request_refresh()
+
+    async def async_turn_off(self) -> None:
+        await self.coordinator.client.send_key(KEY_POWER)
+        await self.coordinator.async_request_refresh()
+
+    async def async_volume_up(self) -> None:
+        await self.coordinator.client.send_key(KEY_VOLUME_UP)
+        await self.coordinator.async_request_refresh()
+
+    async def async_volume_down(self) -> None:
+        await self.coordinator.client.send_key(KEY_VOLUME_DOWN)
+        await self.coordinator.async_request_refresh()
+
+    async def async_mute_volume(self, mute: bool) -> None:
+        await self.coordinator.client.send_key(KEY_MUTE)
+        await self.coordinator.async_request_refresh()

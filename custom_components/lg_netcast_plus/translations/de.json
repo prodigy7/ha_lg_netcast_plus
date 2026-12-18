@@ -1,0 +1,27 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "LG NetCast Plus",
+        "description": "Gib die IP-Adresse deines LG-Fernsehers ein. Er muss eingeschaltet sein; anschließend erscheint ein Kopplungscode auf dem Bildschirm.",
+        "data": {
+          "host": "IP-Adresse"
+        }
+      },
+      "pair": {
+        "title": "Kopplungscode",
+        "description": "Gib den 6-stelligen Code ein, der auf dem Fernseher angezeigt wird.",
+        "data": {
+          "access_token": "Kopplungscode"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Der Fernseher ist nicht erreichbar. Prüfe, ob er eingeschaltet ist und die IP-Adresse stimmt.",
+      "invalid_auth": "Der Kopplungscode wurde abgelehnt. Bitte versuche es erneut."
+    },
+    "abort": {
+      "already_configured": "Dieser Fernseher ist bereits eingerichtet."
+    }
+  }
+}

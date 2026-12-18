@@ -1,0 +1,162 @@
+"""Tests for the LG NetCast ROAP/UDAP client (no real TV needed).
+
+The low-level HTTP methods (`_post`/`_get`) are replaced with canned
+responses so the parsing and command-building logic is tested without a
+network or a specific aiohttp version.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from custom_components.lg_netcast_plus.api import (
+    LgNetcastAuthError,
+    LgNetcastClient,
+    _blocks,
+    _find,
+    _to_int,
+)
+
+
+def _client() -> LgNetcastClient:
+    return LgNetcastClient("tv", "123456", websession=object())
+
+
+# ---------------------------------------------------------------- helpers --
+def test_find_returns_first_match() -> None:
+    assert _find("<a>x</a><a>y</a>", "a") == "x"
+    assert _find("<b> 5 </b>", "b") == "5"
+    assert _find("<none/>", "a") == ""
+
+
+def test_blocks_splits_data_sections() -> None:
+    assert _blocks("<r><data>one</data><data>two</data></r>") == ["one", "two"]
+
+
+def test_to_int_is_lenient() -> None:
+    assert _to_int("7") == 7
+    assert _to_int("") == 0
+    assert _to_int("x", 3) == 3
+
+
+# ------------------------------------------------------------------- auth --
+@pytest.mark.asyncio
+async def test_authenticate_extracts_session(monkeypatch) -> None:
+    client = _client()
+
+    async def fake_post(path, body):
+        assert path == "/roap/api/auth"
+        return 200, "<envelope><session>99</session></envelope>"
+
+    monkeypatch.setattr(client, "_post", fake_post)
+    assert await client.authenticate("123456") == "99"
+    assert client._session_id == "99"
+
+
+@pytest.mark.asyncio
+async def test_authenticate_rejects_without_session(monkeypatch) -> None:
+    client = _client()
+
+    async def fake_post(path, body):
+        return 200, "<envelope/>"
+
+    monkeypatch.setattr(client, "_post", fake_post)
+    with pytest.raises(LgNetcastAuthError):
+        await client.authenticate("123456")
+
+
+# --------------------------------------------------------------- queries --
+@pytest.mark.asyncio
+async def test_get_inputs_skips_unnamed_slot(monkeypatch) -> None:
+    client = _client()
+    client._session_id = "1"
+    xml = (
+        "<root>"
+        "<data><inputSourceName>HDMI_1</inputSourceName>"
+        "<inputSourceLabel>TV</inputSourceLabel>"
+        "<inputSourceType>6</inputSourceType>"
+        "<inputSourceIdx>4</inputSourceIdx></data>"
+        "<data><inputSourceName></inputSourceName>"
+        "<inputSourceType>0</inputSourceType>"
+        "<inputSourceIdx>8</inputSourceIdx></data>"
+        "</root>"
+    )
+
+    async def fake_get(path):
+        assert "inputsrc_list" in path
+        return 200, xml
+
+    monkeypatch.setattr(client, "_get", fake_get)
+    assert await client.get_inputs() == [
+        {"name": "HDMI_1", "label": "TV", "type": 6, "idx": 4}
+    ]
+
+
+@pytest.mark.asyncio
+async def test_get_volume_parses_mute(monkeypatch) -> None:
+    client = _client()
+    client._session_id = "1"
+
+    async def fake_get(path):
+        return 200, "<r><level>12</level><mute>true</mute></r>"
+
+    monkeypatch.setattr(client, "_get", fake_get)
+    assert await client.get_volume() == {"level": 12, "muted": True}
+
+
+@pytest.mark.asyncio
+async def test_get_apps_parses_entries(monkeypatch) -> None:
+    client = _client()
+    client._session_id = "1"
+    xml = (
+        "<root>"
+        "<data><auid>00000000000112ae</auid><name>Netflix</name>"
+        "<cpid>netflix</cpid></data>"
+        "<data><name>broken, no auid</name></data>"
+        "</root>"
+    )
+
+    async def fake_get(path):
+        return 200, xml
+
+    monkeypatch.setattr(client, "_get", fake_get)
+    apps = await client.get_apps()
+    assert apps == [{"auid": "00000000000112ae", "name": "Netflix", "cpid": "netflix"}]
+
+
+# -------------------------------------------------------------- commands --
+@pytest.mark.asyncio
+async def test_select_input_builds_command(monkeypatch) -> None:
+    client = _client()
+    client._session_id = "7"
+    sent: dict[str, str] = {}
+
+    async def fake_post(path, body):
+        sent["path"] = path
+        sent["body"] = body
+        return 200, ""
+
+    monkeypatch.setattr(client, "_post", fake_post)
+    await client.select_input(6, 6)  # HDMI3
+    assert sent["path"] == "/roap/api/command"
+    assert "<session>7</session>" in sent["body"]
+    assert "<type>ChangeInputSource</type>" in sent["body"]
+    assert "<inputSourceType>6</inputSourceType>" in sent["body"]
+    assert "<inputSourceIdx>6</inputSourceIdx>" in sent["body"]
+
+
+@pytest.mark.asyncio
+async def test_launch_app_escapes_and_builds_command(monkeypatch) -> None:
+    client = _client()
+    client._session_id = "7"
+    sent: dict[str, str] = {}
+
+    async def fake_post(path, body):
+        sent["body"] = body
+        return 200, ""
+
+    monkeypatch.setattr(client, "_post", fake_post)
+    await client.launch_app("auid1", "News & Co")
+    assert "<type>AppExecute</type>" in sent["body"]
+    assert "<auid>auid1</auid>" in sent["body"]
+    assert "<appname>News &amp; Co</appname>" in sent["body"]
