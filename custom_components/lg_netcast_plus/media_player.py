@@ -232,52 +232,71 @@ class LgNetcastMediaPlayer(CoordinatorEntity[LgNetcastCoordinator], MediaPlayerE
     # ------------------------------------------------------------------ #
     # Commands
     # ------------------------------------------------------------------ #
+    async def _send_key(self, code: int) -> None:
+        """Send one key; a switched-off / unreachable TV is a no-op.
+
+        Every command ultimately goes through here, so pressing a button
+        while the TV is off logs at debug and returns instead of raising.
+        """
+        try:
+            await self.coordinator.client.send_key(code)
+        except LgNetcastError as err:
+            _LOGGER.debug("Key %s not sent (TV off/unreachable): %s", code, err)
+            return
+        await self.coordinator.async_request_refresh()
+
     async def async_select_source(self, source: str) -> None:
         target = self._source_map().get(source)
         if target is None:
             return
         kind, payload = target
-        if kind == "input":
-            # Show the chosen input at once; the TV lags a few seconds.
-            self._optimistic_source = source
-            self._optimistic_until = time.monotonic() + OPTIMISTIC_SECONDS
+        try:
+            if kind == "input":
+                # Show the chosen input at once; the TV lags a few seconds.
+                self._optimistic_source = source
+                self._optimistic_until = time.monotonic() + OPTIMISTIC_SECONDS
+                self.async_write_ha_state()
+                await self.coordinator.client.select_input(*payload)
+            else:
+                await self.coordinator.client.launch_app(*payload)
+        except LgNetcastError as err:
+            # TV off / unreachable: drop the optimistic value and give up.
+            _LOGGER.debug("Source %r not selected (TV off?): %s", source, err)
+            self._optimistic_source = None
             self.async_write_ha_state()
-            await self.coordinator.client.select_input(*payload)
-        else:
-            await self.coordinator.client.launch_app(*payload)
+            return
         # Refresh once the switch has had time to take effect on the TV.
         await asyncio.sleep(POST_COMMAND_REFRESH_DELAY)
         await self.coordinator.async_request_refresh()
 
     async def async_turn_off(self) -> None:
-        await self.coordinator.client.send_key(KEY_POWER)
-        await self.coordinator.async_request_refresh()
+        await self._send_key(KEY_POWER)
 
     async def async_volume_up(self) -> None:
-        await self.coordinator.client.send_key(KEY_VOLUME_UP)
-        await self.coordinator.async_request_refresh()
+        await self._send_key(KEY_VOLUME_UP)
 
     async def async_volume_down(self) -> None:
-        await self.coordinator.client.send_key(KEY_VOLUME_DOWN)
-        await self.coordinator.async_request_refresh()
+        await self._send_key(KEY_VOLUME_DOWN)
 
     async def async_set_volume_level(self, volume: float) -> None:
         """Reach an absolute slider level by stepping with volume keys.
 
         NetCast has no absolute set-volume command, so the difference to the
         target is sent as individual up/down presses. The target is shown
-        optimistically so the slider does not snap back while stepping.
+        optimistically so the slider does not snap back while stepping. A
+        switched-off / unreachable TV is a no-op.
         """
         # Read the live level (the 10 s poll may be stale if the volume was
         # just changed on the remote); fall back to the coordinator's copy.
         try:
-            vol = await self.coordinator.client.get_volume()
-        except LgNetcastError:
+            vol: dict | None = await self.coordinator.client.get_volume()
+        except LgNetcastError as err:
+            _LOGGER.debug("Volume read failed (TV off/unreachable): %s", err)
             vol = (self.coordinator.data or {}).get("volume")
         if not vol:
             return
-        vmax = vol.get("max", 100) or 100
-        current = vol["level"]
+        vmax = int(vol.get("max", 100) or 100)
+        current = int(vol["level"])
         target = max(0, min(vmax, round(volume * vmax)))
         delta = target - current
         if delta == 0:
@@ -295,32 +314,28 @@ class LgNetcastMediaPlayer(CoordinatorEntity[LgNetcastCoordinator], MediaPlayerE
                 if index < steps - 1:
                     await asyncio.sleep(VOLUME_STEP_PAUSE)
         except LgNetcastError as err:
-            _LOGGER.warning("Could not set volume: %s", err)
+            # TV went away mid-step: drop the optimistic value, let the poll win.
+            _LOGGER.debug("Volume stepping interrupted (TV off/unreachable): %s", err)
+            self._optimistic_volume = None
         await asyncio.sleep(POST_COMMAND_REFRESH_DELAY)
         await self.coordinator.async_request_refresh()
 
     async def async_mute_volume(self, mute: bool) -> None:
-        await self.coordinator.client.send_key(KEY_MUTE)
-        await self.coordinator.async_request_refresh()
+        await self._send_key(KEY_MUTE)
 
     async def async_media_play(self) -> None:
-        await self.coordinator.client.send_key(KEY_PLAY)
-        await self.coordinator.async_request_refresh()
+        await self._send_key(KEY_PLAY)
 
     async def async_media_pause(self) -> None:
-        await self.coordinator.client.send_key(KEY_PAUSE)
-        await self.coordinator.async_request_refresh()
+        await self._send_key(KEY_PAUSE)
 
     async def async_media_stop(self) -> None:
-        await self.coordinator.client.send_key(KEY_STOP)
-        await self.coordinator.async_request_refresh()
+        await self._send_key(KEY_STOP)
 
     async def async_media_next_track(self) -> None:
         """Channel up (the natural 'next' for a TV)."""
-        await self.coordinator.client.send_key(KEY_CHANNEL_UP)
-        await self.coordinator.async_request_refresh()
+        await self._send_key(KEY_CHANNEL_UP)
 
     async def async_media_previous_track(self) -> None:
         """Channel down (the natural 'previous' for a TV)."""
-        await self.coordinator.client.send_key(KEY_CHANNEL_DOWN)
-        await self.coordinator.async_request_refresh()
+        await self._send_key(KEY_CHANNEL_DOWN)

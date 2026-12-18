@@ -21,3 +21,7 @@ jobs:
       - uses: hacs/action@main
         with:
           category: "integration"
+          # This is a custom repository, so the integration's brand is not in
+          # the Home Assistant brands repo; skip that check (it is only for
+          # integrations shipped in the HACS default store).
+          ignore: "brands"

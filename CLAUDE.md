@@ -46,7 +46,9 @@ Run everything CI runs (see [DEVELOPMENT.md](DEVELOPMENT.md)):
 ```bash
 .venv/bin/ruff check .
 .venv/bin/ruff format --check .
-.venv/bin/mypy custom_components/lg_netcast_plus --ignore-missing-imports --check-untyped-defs
+# mypy runs on the Home-Assistant-free logic module only (see test.yaml).
+.venv/bin/mypy custom_components/lg_netcast_plus/api.py --ignore-missing-imports --check-untyped-defs
+# Tests need no Home Assistant install (tests/conftest.py loads api.py alone).
 .venv/bin/pytest tests/ -v
 ```
 

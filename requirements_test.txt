@@ -1,6 +1,9 @@
-homeassistant
+# The tests cover api.py (pure ROAP/UDAP logic) and do not need Home
+# Assistant installed — tests/conftest.py loads api.py in isolation. Keeping
+# Home Assistant out of CI makes the run fast and deterministic (an unpinned
+# `homeassistant` used to drift and break the mypy step).
+aiohttp
 pytest
 pytest-asyncio
-pytest-homeassistant-custom-component
 ruff
 mypy

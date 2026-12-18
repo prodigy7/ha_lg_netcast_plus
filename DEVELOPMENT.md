@@ -30,9 +30,14 @@ python3 -m venv .venv
 ```bash
 .venv/bin/ruff check .
 .venv/bin/ruff format --check .
-.venv/bin/mypy custom_components/lg_netcast_plus --ignore-missing-imports --check-untyped-defs
+.venv/bin/mypy custom_components/lg_netcast_plus/api.py --ignore-missing-imports --check-untyped-defs
 .venv/bin/pytest tests/ -v
 ```
+
+The tests and `mypy` target only `api.py`, the pure ROAP/UDAP logic — no
+Home Assistant install is needed (`tests/conftest.py` loads `api.py` in
+isolation). The thin HA-glue modules are validated by **hassfest** instead;
+this keeps the test run fast and free of Home Assistant version drift.
 
 Two GitHub Actions run on every push / PR:
 

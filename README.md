@@ -79,6 +79,10 @@ folder manually and restart.
 
 - The TV must be reachable to pair. Pairing is one-time; the session token is
   stored and refreshed automatically.
+- When the TV is **off** it is unreachable on the network. The player then
+  reports `off` (it does not go *unavailable*, so it stays in the UI) and every
+  command is a no-op — pressing a button is logged at debug, never an error.
+  NetCast cannot be powered on over the network, so there is no turn-on.
 - The sound output (TV speakers / external) is tracked internally by the TV but
   is **not** exposed over the network, so it can't be read or switched here.
 - NetCast is push-based for events but the handshake isn't implemented; state is
