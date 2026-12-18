@@ -24,7 +24,9 @@ then apps.
 
 - `media_player` entity with:
   - **Select source** — inputs and apps in one list
-  - **Volume up / down / mute**
+  - **Volume** — up / down / mute and an absolute **slider**. NetCast has no
+    set-volume command, so a slider target is reached by sending the matching
+    number of volume-key presses (shown optimistically so it does not snap back).
   - **Play / pause / stop** and **next / previous** (channel up / down)
   - **Live screen image** as the entity picture (fetched on demand)
   - **Channel / programme info** (`media_channel`, `media_title`) on a TV tuner

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
 
 from homeassistant.components.media_player import (
@@ -33,11 +34,16 @@ from .api import (
 from .const import DOMAIN
 from .coordinator import LgNetcastCoordinator
 
+_LOGGER = logging.getLogger(__name__)
+
 APP_SUFFIX = " (App)"
 # The TV reports the old input for a couple of seconds after switching, so show
 # the chosen input optimistically and confirm it with a delayed poll.
 OPTIMISTIC_SECONDS = 8.0
 POST_COMMAND_REFRESH_DELAY = 3.0
+# There is no absolute set-volume command on NetCast, so a slider target is
+# reached by sending that many volume-up/down key presses, briefly spaced.
+VOLUME_STEP_PAUSE = 0.06
 
 
 async def async_setup_entry(
@@ -60,6 +66,7 @@ class LgNetcastMediaPlayer(CoordinatorEntity[LgNetcastCoordinator], MediaPlayerE
         MediaPlayerEntityFeature.SELECT_SOURCE
         | MediaPlayerEntityFeature.TURN_OFF
         | MediaPlayerEntityFeature.VOLUME_STEP
+        | MediaPlayerEntityFeature.VOLUME_SET
         | MediaPlayerEntityFeature.VOLUME_MUTE
         | MediaPlayerEntityFeature.PLAY
         | MediaPlayerEntityFeature.PAUSE
@@ -81,6 +88,9 @@ class LgNetcastMediaPlayer(CoordinatorEntity[LgNetcastCoordinator], MediaPlayerE
         # Optimistically chosen input, shown until the TV confirms it.
         self._optimistic_source: str | None = None
         self._optimistic_until = 0.0
+        # Optimistic volume target while the key presses are catching up.
+        self._optimistic_volume: float | None = None
+        self._optimistic_volume_until = 0.0
 
     @callback
     def _handle_coordinator_update(self) -> None:
@@ -90,6 +100,14 @@ class LgNetcastMediaPlayer(CoordinatorEntity[LgNetcastCoordinator], MediaPlayerE
             or time.monotonic() >= self._optimistic_until
         ):
             self._optimistic_source = None
+        # Drop the optimistic volume once the TV reaches it, or it expires.
+        if self._optimistic_volume is not None:
+            real = self._real_volume_level()
+            if time.monotonic() >= self._optimistic_volume_until or (
+                real is not None
+                and abs(real - self._optimistic_volume) <= self._volume_step()
+            ):
+                self._optimistic_volume = None
         super()._handle_coordinator_update()
 
     # ------------------------------------------------------------------ #
@@ -140,13 +158,26 @@ class LgNetcastMediaPlayer(CoordinatorEntity[LgNetcastCoordinator], MediaPlayerE
             return self._optimistic_source
         return self._current_display()
 
-    @property
-    def volume_level(self) -> float | None:
-        data = self.coordinator.data or {}
-        volume = data.get("volume")
+    def _volume_max(self) -> int:
+        volume = (self.coordinator.data or {}).get("volume") or {}
+        return volume.get("max", 100) or 100
+
+    def _volume_step(self) -> float:
+        """One key press as a fraction of the slider (for match tolerance)."""
+        return 1 / self._volume_max()
+
+    def _real_volume_level(self) -> float | None:
+        """The TV's reported volume, ignoring any optimistic target."""
+        volume = (self.coordinator.data or {}).get("volume")
         if not volume:
             return None
-        return volume["level"] / volume.get("max", 100)
+        return volume["level"] / (volume.get("max", 100) or 100)
+
+    @property
+    def volume_level(self) -> float | None:
+        if self._optimistic_volume is not None:
+            return self._optimistic_volume
+        return self._real_volume_level()
 
     @property
     def is_volume_muted(self) -> bool | None:
@@ -227,6 +258,40 @@ class LgNetcastMediaPlayer(CoordinatorEntity[LgNetcastCoordinator], MediaPlayerE
 
     async def async_volume_down(self) -> None:
         await self.coordinator.client.send_key(KEY_VOLUME_DOWN)
+        await self.coordinator.async_request_refresh()
+
+    async def async_set_volume_level(self, volume: float) -> None:
+        """Reach an absolute slider level by stepping with volume keys.
+
+        NetCast has no absolute set-volume command, so the difference to the
+        target is sent as individual up/down presses. The target is shown
+        optimistically so the slider does not snap back while stepping.
+        """
+        data = self.coordinator.data or {}
+        vol = data.get("volume")
+        if not vol:
+            return
+        vmax = vol.get("max", 100) or 100
+        current = vol["level"]
+        target = max(0, min(vmax, round(volume * vmax)))
+        delta = target - current
+        if delta == 0:
+            return
+        key = KEY_VOLUME_UP if delta > 0 else KEY_VOLUME_DOWN
+        steps = abs(delta)
+
+        self._optimistic_volume = target / vmax
+        self._optimistic_volume_until = time.monotonic() + OPTIMISTIC_SECONDS
+        self.async_write_ha_state()
+
+        try:
+            for index in range(steps):
+                await self.coordinator.client.send_key(key)
+                if index < steps - 1:
+                    await asyncio.sleep(VOLUME_STEP_PAUSE)
+        except LgNetcastError as err:
+            _LOGGER.warning("Could not set volume: %s", err)
+        await asyncio.sleep(POST_COMMAND_REFRESH_DELAY)
         await self.coordinator.async_request_refresh()
 
     async def async_mute_volume(self, mute: bool) -> None:
