@@ -7,10 +7,9 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
 from homeassistant.const import CONF_ACCESS_TOKEN, CONF_HOST
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
 import voluptuous as vol
 
-from .api import LgNetcastAuthError, LgNetcastClient, LgNetcastError
+from .api import LgNetcastAuthError, LgNetcastClient, LgNetcastError, create_session
 from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
@@ -23,7 +22,6 @@ class LgNetcastPlusConfigFlow(ConfigFlow, domain=DOMAIN):
 
     def __init__(self) -> None:
         self._host: str | None = None
-        self._client: LgNetcastClient | None = None
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -32,15 +30,19 @@ class LgNetcastPlusConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
         if user_input is not None:
             host = user_input[CONF_HOST]
-            client = LgNetcastClient(host, "", async_get_clientsession(self.hass))
+            # Dedicated session so the TV gets a fresh connection and actually
+            # shows the pairing code on screen (see api.create_session()).
+            session = create_session()
+            client = LgNetcastClient(host, "", session)
             try:
                 await client.display_pair_key()
             except LgNetcastError:
                 errors["base"] = "cannot_connect"
             else:
                 self._host = host
-                self._client = client
                 return await self.async_step_pair()
+            finally:
+                await session.close()
 
         return self.async_show_form(
             step_id="user",
@@ -52,24 +54,28 @@ class LgNetcastPlusConfigFlow(ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Exchange the on-screen code for a session and create the entry."""
-        assert self._host is not None and self._client is not None
+        assert self._host is not None
         errors: dict[str, str] = {}
         if user_input is not None:
             token = user_input[CONF_ACCESS_TOKEN]
+            session = create_session()
+            client = LgNetcastClient(self._host, token, session)
             try:
-                await self._client.authenticate(token)
+                await client.authenticate(token)
+                uuid = await client.get_device_uuid()
             except LgNetcastAuthError:
                 errors["base"] = "invalid_auth"
             except LgNetcastError:
                 errors["base"] = "cannot_connect"
             else:
-                uuid = await self._client.get_device_uuid()
                 await self.async_set_unique_id(uuid or self._host)
                 self._abort_if_unique_id_configured()
                 return self.async_create_entry(
                     title="LG NetCast TV",
                     data={CONF_HOST: self._host, CONF_ACCESS_TOKEN: token},
                 )
+            finally:
+                await session.close()
 
         return self.async_show_form(
             step_id="pair",

@@ -5,9 +5,8 @@ from __future__ import annotations
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_ACCESS_TOKEN, CONF_HOST, Platform
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .api import LgNetcastClient
+from .api import LgNetcastClient, create_session
 from .coordinator import LgNetcastCoordinator
 
 PLATFORMS: list[Platform] = [Platform.MEDIA_PLAYER]
@@ -17,10 +16,14 @@ type LgNetcastConfigEntry = ConfigEntry[LgNetcastCoordinator]
 
 async def async_setup_entry(hass: HomeAssistant, entry: LgNetcastConfigEntry) -> bool:
     """Set up LG NetCast Plus from a config entry."""
+    # A dedicated session (fresh connection per request) — see create_session().
+    session = create_session()
+    entry.async_on_unload(session.close)
+
     client = LgNetcastClient(
         entry.data[CONF_HOST],
         entry.data[CONF_ACCESS_TOKEN],
-        async_get_clientsession(hass),
+        session,
     )
     coordinator = LgNetcastCoordinator(hass, client)
     await coordinator.async_config_entry_first_refresh()

@@ -29,6 +29,20 @@ KEY_VOLUME_DOWN = 25
 KEY_MUTE = 26
 
 
+def create_session() -> aiohttp.ClientSession:
+    """A dedicated session that opens a fresh connection per request.
+
+    NetCast TVs are quirky HTTP servers: a request sent over a pooled
+    keep-alive connection is answered with 200 but, for AuthKeyReq, the
+    on-screen pairing code is only triggered on a *fresh* TCP connection.
+    Home Assistant's shared session pools connections (and the built-in
+    lg_netcast integration may hold some open to the same TV), so this
+    integration uses its own session with ``force_close`` instead, which
+    behaves like curl / the requests-based pylgnetcast library.
+    """
+    return aiohttp.ClientSession(connector=aiohttp.TCPConnector(force_close=True))
+
+
 class LgNetcastError(Exception):
     """Any failure talking to the TV."""
 
