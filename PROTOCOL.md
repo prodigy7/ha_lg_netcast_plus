@@ -32,7 +32,10 @@ All traffic is plain HTTP on **port 8080**.
   `/roap/api/command` in the `<command><session><type>` form (the `<api type=...>`
   form returns HTTP 400).
 - **`HandleKeyInput`** — `<value>CODE</value>`. POWER = 1, VOL_UP = 24,
-  VOL_DOWN = 25, MUTE = 26, EXIT = 412 (full table: pylgnetcast `LG_COMMAND`).
+  VOL_DOWN = 25, MUTE = 26, EXIT = 412. The full 64-key table (verified against
+  pylgnetcast `LG_COMMAND` and the firmware) is `KEYS` in
+  [`api.py`](custom_components/lg_netcast_plus/api.py); the `remote` entity
+  exposes all of them.
 
 ## Read queries (`data?target=`)
 

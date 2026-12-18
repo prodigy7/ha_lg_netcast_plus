@@ -6,14 +6,18 @@ tested against an LG 47LA6608-ZA (firmware V04.28.17).
 
 ## What it does
 
-One `media_player` entity. Beyond the built-in `lg_netcast` integration it adds:
+A `media_player` entity and a `remote` entity. Beyond the built-in `lg_netcast`
+integration it adds:
 
 - **Labelled input selection** (from `inputsrc_list`, e.g. HDMI3 "Amazon FireTV")
 - **App launch** (from `applist_get` + `AppExecute`)
 
-Both share the entity's `source` list: inputs first, then apps. Plus volume
-step/mute and power-off. State is obtained by **polling** (the TV has no usable
-event-pull channel — see PROTOCOL.md).
+The media_player's `source` list holds inputs first, then apps; it also exposes
+volume step/mute, play/pause/stop, next/previous (channel up/down) and power-off.
+The `remote` entity sends any key from `api.KEYS` via `HandleKeyInput`
+(full remote control). State is obtained by **polling** (the TV has no usable
+event-pull channel — see PROTOCOL.md). NetCast cannot be powered on over the
+network, so there is no turn-on.
 
 ## Scope / design rules
 

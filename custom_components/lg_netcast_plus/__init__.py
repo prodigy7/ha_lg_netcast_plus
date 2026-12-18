@@ -9,7 +9,7 @@ from homeassistant.core import HomeAssistant
 from .api import LgNetcastClient, create_session
 from .coordinator import LgNetcastCoordinator
 
-PLATFORMS: list[Platform] = [Platform.MEDIA_PLAYER]
+PLATFORMS: list[Platform] = [Platform.MEDIA_PLAYER, Platform.REMOTE]
 
 type LgNetcastConfigEntry = ConfigEntry[LgNetcastCoordinator]
 

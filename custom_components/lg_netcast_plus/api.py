@@ -22,11 +22,98 @@ HEADERS = {"Content-Type": "application/atom+xml"}
 PORT = 8080
 TIMEOUT = aiohttp.ClientTimeout(total=8)
 
-# Remote key codes used by this integration (full table: pylgnetcast).
-KEY_POWER = 1
-KEY_VOLUME_UP = 24
-KEY_VOLUME_DOWN = 25
-KEY_MUTE = 26
+# Full remote key table (HandleKeyInput values), verified against pylgnetcast
+# and the device firmware. Names are what the `remote` entity accepts.
+KEYS: dict[str, int] = {
+    "POWER": 1,
+    "NUMBER_0": 2,
+    "NUMBER_1": 3,
+    "NUMBER_2": 4,
+    "NUMBER_3": 5,
+    "NUMBER_4": 6,
+    "NUMBER_5": 7,
+    "NUMBER_6": 8,
+    "NUMBER_7": 9,
+    "NUMBER_8": 10,
+    "NUMBER_9": 11,
+    "UP": 12,
+    "DOWN": 13,
+    "LEFT": 14,
+    "RIGHT": 15,
+    "OK": 20,
+    "HOME_MENU": 21,
+    "BACK": 23,
+    "VOLUME_UP": 24,
+    "VOLUME_DOWN": 25,
+    "MUTE_TOGGLE": 26,
+    "CHANNEL_UP": 27,
+    "CHANNEL_DOWN": 28,
+    "BLUE": 29,
+    "GREEN": 30,
+    "RED": 31,
+    "YELLOW": 32,
+    "PLAY": 33,
+    "PAUSE": 34,
+    "STOP": 35,
+    "FAST_FORWARD": 36,
+    "REWIND": 37,
+    "SKIP_FORWARD": 38,
+    "SKIP_BACKWARD": 39,
+    "RECORD": 40,
+    "RECORDING_LIST": 41,
+    "REPEAT": 42,
+    "LIVE_TV": 43,
+    "EPG": 44,
+    "PROGRAM_INFORMATION": 45,
+    "ASPECT_RATIO": 46,
+    "EXTERNAL_INPUT": 47,
+    "PIP_SECONDARY_VIDEO": 48,
+    "SHOW_SUBTITLE": 49,
+    "PROGRAM_LIST": 50,
+    "TELE_TEXT": 51,
+    "MARK": 52,
+    "VIDEO_3D": 400,
+    "LR_3D": 401,
+    "DASH": 402,
+    "PREVIOUS_CHANNEL": 403,
+    "FAVORITE_CHANNEL": 404,
+    "QUICK_MENU": 405,
+    "TEXT_OPTION": 406,
+    "AUDIO_DESCRIPTION": 407,
+    "ENERGY_SAVING": 409,
+    "AV_MODE": 410,
+    "SIMPLINK": 411,
+    "EXIT": 412,
+    "RESERVATION_PROGRAM_LIST": 413,
+    "PIP_CHANNEL_UP": 414,
+    "PIP_CHANNEL_DOWN": 415,
+    "SWITCH_VIDEO": 416,
+    "APPS": 417,
+}
+
+# Named codes used directly by the media_player entity.
+KEY_POWER = KEYS["POWER"]
+KEY_VOLUME_UP = KEYS["VOLUME_UP"]
+KEY_VOLUME_DOWN = KEYS["VOLUME_DOWN"]
+KEY_MUTE = KEYS["MUTE_TOGGLE"]
+KEY_PLAY = KEYS["PLAY"]
+KEY_PAUSE = KEYS["PAUSE"]
+KEY_STOP = KEYS["STOP"]
+KEY_CHANNEL_UP = KEYS["CHANNEL_UP"]
+KEY_CHANNEL_DOWN = KEYS["CHANNEL_DOWN"]
+
+
+def resolve_key(command: str) -> int | None:
+    """Map a remote command to a key code.
+
+    Accepts a key name (case-insensitive, spaces or dashes for underscores,
+    e.g. "home menu" or "HOME_MENU") or a raw numeric code as a string.
+    Returns None if it cannot be resolved.
+    """
+    text = command.strip()
+    if text.isdigit():
+        return int(text)
+    return KEYS.get(text.upper().replace(" ", "_").replace("-", "_"))
 
 
 def create_session() -> aiohttp.ClientSession:

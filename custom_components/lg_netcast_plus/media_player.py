@@ -14,7 +14,17 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import LgNetcastConfigEntry
-from .api import KEY_MUTE, KEY_POWER, KEY_VOLUME_DOWN, KEY_VOLUME_UP
+from .api import (
+    KEY_CHANNEL_DOWN,
+    KEY_CHANNEL_UP,
+    KEY_MUTE,
+    KEY_PAUSE,
+    KEY_PLAY,
+    KEY_POWER,
+    KEY_STOP,
+    KEY_VOLUME_DOWN,
+    KEY_VOLUME_UP,
+)
 from .const import DOMAIN
 from .coordinator import LgNetcastCoordinator
 
@@ -41,6 +51,11 @@ class LgNetcastMediaPlayer(CoordinatorEntity[LgNetcastCoordinator], MediaPlayerE
         | MediaPlayerEntityFeature.TURN_OFF
         | MediaPlayerEntityFeature.VOLUME_STEP
         | MediaPlayerEntityFeature.VOLUME_MUTE
+        | MediaPlayerEntityFeature.PLAY
+        | MediaPlayerEntityFeature.PAUSE
+        | MediaPlayerEntityFeature.STOP
+        | MediaPlayerEntityFeature.NEXT_TRACK
+        | MediaPlayerEntityFeature.PREVIOUS_TRACK
     )
 
     def __init__(
@@ -144,4 +159,26 @@ class LgNetcastMediaPlayer(CoordinatorEntity[LgNetcastCoordinator], MediaPlayerE
 
     async def async_mute_volume(self, mute: bool) -> None:
         await self.coordinator.client.send_key(KEY_MUTE)
+        await self.coordinator.async_request_refresh()
+
+    async def async_media_play(self) -> None:
+        await self.coordinator.client.send_key(KEY_PLAY)
+        await self.coordinator.async_request_refresh()
+
+    async def async_media_pause(self) -> None:
+        await self.coordinator.client.send_key(KEY_PAUSE)
+        await self.coordinator.async_request_refresh()
+
+    async def async_media_stop(self) -> None:
+        await self.coordinator.client.send_key(KEY_STOP)
+        await self.coordinator.async_request_refresh()
+
+    async def async_media_next_track(self) -> None:
+        """Channel up (the natural 'next' for a TV)."""
+        await self.coordinator.client.send_key(KEY_CHANNEL_UP)
+        await self.coordinator.async_request_refresh()
+
+    async def async_media_previous_track(self) -> None:
+        """Channel down (the natural 'previous' for a TV)."""
+        await self.coordinator.client.send_key(KEY_CHANNEL_DOWN)
         await self.coordinator.async_request_refresh()

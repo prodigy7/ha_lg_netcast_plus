@@ -160,3 +160,35 @@ async def test_launch_app_escapes_and_builds_command(monkeypatch) -> None:
     assert "<type>AppExecute</type>" in sent["body"]
     assert "<auid>auid1</auid>" in sent["body"]
     assert "<appname>News &amp; Co</appname>" in sent["body"]
+
+
+# --------------------------------------------------------- key resolution --
+def test_resolve_key_by_name() -> None:
+    from custom_components.lg_netcast_plus.api import resolve_key
+
+    assert resolve_key("POWER") == 1
+    assert resolve_key("power") == 1
+    assert resolve_key("home menu") == 21  # spaces -> underscores
+    assert resolve_key("channel-up") == 27  # dashes -> underscores
+    assert resolve_key("  ok  ") == 20  # trimmed
+
+
+def test_resolve_key_numeric_and_unknown() -> None:
+    from custom_components.lg_netcast_plus.api import resolve_key
+
+    assert resolve_key("412") == 412  # raw code passes through
+    assert resolve_key("NOT_A_KEY") is None
+
+
+def test_key_table_matches_named_constants() -> None:
+    from custom_components.lg_netcast_plus.api import (
+        KEY_CHANNEL_UP,
+        KEY_MUTE,
+        KEY_PLAY,
+        KEYS,
+    )
+
+    assert KEY_MUTE == KEYS["MUTE_TOGGLE"] == 26
+    assert KEY_PLAY == KEYS["PLAY"] == 33
+    assert KEY_CHANNEL_UP == KEYS["CHANNEL_UP"] == 27
+    assert len(KEYS) == 64

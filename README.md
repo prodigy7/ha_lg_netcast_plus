@@ -25,9 +25,33 @@ then apps.
 - `media_player` entity with:
   - **Select source** — inputs and apps in one list
   - **Volume up / down / mute**
+  - **Play / pause / stop** and **next / previous** (channel up / down)
   - **Turn off** (sends the power key)
+- `remote` entity that sends **any key** of the remote control
+  (`up`, `down`, `left`, `right`, `ok`, `back`, `home_menu`, `exit`,
+  `channel_up`, number keys, coloured keys, `play`/`pause`, …). Commands are
+  case-insensitive and accept spaces or dashes, e.g.:
+
+  ```yaml
+  action: remote.send_command
+  target:
+    entity_id: remote.lg_netcast_tv_remote
+  data:
+    command:
+      - home menu
+      - down
+      - ok
+    num_repeats: 1
+    delay_secs: 0.4
+  ```
+
+  The full list of key names is in [`api.py`](custom_components/lg_netcast_plus/api.py)
+  (`KEYS`); a raw numeric code also works.
 - State by polling every 10 s (the TV has no usable event push). When the TV is
   off it reports `off`; the input and app lists are cached across power cycles.
+
+> NetCast TVs cannot be powered **on** over the network, so neither entity
+> offers turn-on.
 
 ## Installation (HACS, custom repository)
 
