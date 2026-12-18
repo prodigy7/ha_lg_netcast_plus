@@ -42,8 +42,9 @@ APP_SUFFIX = " (App)"
 OPTIMISTIC_SECONDS = 8.0
 POST_COMMAND_REFRESH_DELAY = 3.0
 # There is no absolute set-volume command on NetCast, so a slider target is
-# reached by sending that many volume-up/down key presses, briefly spaced.
-VOLUME_STEP_PAUSE = 0.06
+# reached by sending that many volume-up/down key presses. They need a little
+# space or the TV drops some (measured: it registers every press at ~0.25 s).
+VOLUME_STEP_PAUSE = 0.25
 
 
 async def async_setup_entry(
@@ -267,8 +268,12 @@ class LgNetcastMediaPlayer(CoordinatorEntity[LgNetcastCoordinator], MediaPlayerE
         target is sent as individual up/down presses. The target is shown
         optimistically so the slider does not snap back while stepping.
         """
-        data = self.coordinator.data or {}
-        vol = data.get("volume")
+        # Read the live level (the 10 s poll may be stale if the volume was
+        # just changed on the remote); fall back to the coordinator's copy.
+        try:
+            vol = await self.coordinator.client.get_volume()
+        except LgNetcastError:
+            vol = (self.coordinator.data or {}).get("volume")
         if not vol:
             return
         vmax = vol.get("max", 100) or 100
